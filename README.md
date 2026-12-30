@@ -10,7 +10,7 @@ Every hand above is a real recording from this repo's training data, drawn from 
 
 - **Reads 31 signs:** the 26 letters, plus NAMASTE, YES, NO, HELP and THANKS.
 - **Waits until it is sure.** A letter counts only when 6 of the last 8 frames agree and the model is at least 50% confident. Two seconds with no hand in view ends the word.
-- **Finishes words for you.** A prefix tree over a 9,894-line word list suggests up to three completions.
+- **Finishes words for you.** A prefix tree over a 9,474-word list suggests up to three completions.
 - **Speaks.** The browser reads out the current word or the whole sentence.
 - **Shows it in hardware.** An optional Pico with a 128x64 OLED mirrors the letters and scrolls typed text.
 
