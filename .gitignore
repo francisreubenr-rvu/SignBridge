@@ -23,13 +23,14 @@ docs/*.log
 docs/*.out
 docs/*.toc
 docs/*.pdf
+!docs/Codebase_Encyclopedia.pdf
 *.aux
 *.log
 *.out
 *.toc
 
 # Models and Data (Optional: keep if you want them in git, but usually model.pkl is large)
-# model.pkl
+model.pkl
 # data/landmarks.csv
 
 # Agent/Local Config

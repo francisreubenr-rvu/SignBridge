@@ -1,53 +1,82 @@
-# SignBridge v2: Real-time Sign Language Translation
+<p align="center">
+  <img src="docs/images/banner.webp" alt="SignBridge: fingerspell at a webcam, read it as words on screen. Ten hand skeletons spell the name." width="100%">
+</p>
 
-SignBridge is a high-fidelity sign language interpretation system that utilizes computer vision and machine learning to translate American Sign Language (ASL) into text and speech in real-time. The project bridges the gap between hardware-accelerated perception and reactive web interfaces, providing a complete end-to-end pipeline from data acquisition to standalone kiosk deployment.
+SignBridge watches one hand through a webcam, recognises American Sign Language letters, and builds them into words and sentences that the browser can speak aloud. It can also send typed text the other way, to a small OLED screen on a Raspberry Pi Pico.
 
-## Technical Architecture
+Every hand above is a real recording from this repo's training data, drawn from its 21 tracked points.
 
-The system is built on a four-tier architecture designed for low-latency inference and thread-safe operation.
+## What it does
 
-1. **Perception Layer**: Powered by MediaPipe Hands, extracting 21 high-dimensional 3D landmarks at 30+ frames per second.
-2. **Classification Layer**: A Scikit-learn Random Forest ensemble trained on scale-invariant, wrist-centered coordinates.
-3. **Application Layer**: A multi-threaded Flask-SocketIO backend that manages independent camera processing and WebSocket communication.
-4. **Hardware Layer**: A serial interface with an RPi Pico and OLED display, enabling "reverse translation" and hardware-status visualization.
+- **Reads 31 signs:** the 26 letters, plus NAMASTE, YES, NO, HELP and THANKS.
+- **Waits until it is sure.** A letter counts only when 6 of the last 8 frames agree and the model is at least 50% confident. Two seconds with no hand in view ends the word.
+- **Finishes words for you.** A prefix tree over a 9,474-word list suggests up to three completions.
+- **Speaks.** The browser reads out the current word or the whole sentence.
+- **Shows it in hardware.** An optional Pico with a 128x64 OLED mirrors the letters and scrolls typed text.
 
-## Core Engineering Features
+![The SignBridge dashboard, waiting for a hand](docs/images/dashboard.webp)
 
-### Temporal Stabilization
-To eliminate classification jitter, SignBridge implements a sliding-window majority voting algorithm. Confirmation of a sign requires a 75% consensus (6 out of 8 frames) before the state is updated, ensuring high-confidence output even during fast hand transitions.
+## How it works
 
-### Intelligence & UI
-* **Prefix-Trie Autocomplete**: A custom data structure optimized for sub-microsecond prefix searches against a 75,000-word dictionary.
-* **Neobrutalist Interface**: A high-contrast, bold design system built with vanilla CSS variables, prioritized for readability and accessibility in kiosk environments.
-* **Dual-Inference Modes**: Support for both real-time web dashboarding and lightweight CLI-based terminal translation.
+```mermaid
+flowchart LR
+    A[Webcam frame] --> B[MediaPipe Hands<br/>21 points in 3D]
+    B --> C[Normalise<br/>wrist at origin, unit scale]
+    C --> D[Random forest<br/>300 trees]
+    D --> E[Majority vote<br/>6 of 8 frames]
+    E --> F[Word and sentence builder]
+    F -->|Socket.IO| G[Browser dashboard]
+    F -->|Serial| H[Pico and OLED]
+```
 
-## Documentation
+Normalising against the wrist means the model sees the shape of the hand and not where it is or how close it is to the camera. Training adds three slightly noisy copies of every sample, so small tremors matter less.
 
-For an exhaustive, line-by-line technical deep dive into the entire codebase—including theoretical context on BlazePalm joints, Random Forest impurity, and Python concurrency—please refer to the comprehensive report:
+## Set it up
 
-**[Codebase_Encyclopedia.pdf](./Codebase_Encyclopedia.pdf)**
+You need Python 3.11, a webcam and a few minutes to train the model, because the trained file isn't stored in the repo.
 
-## Project Structure
+```bash
+git clone https://github.com/francisreubenr-rvu/SignBridge.git
+cd SignBridge
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
 
-* `app.py`: Principal server implementation and background camera thread.
-* `trainmodel.py`: Machine learning pipeline featuring noise-augmented training routines.
-* `collectdata.py`: Interactive utility for capturing Ground Truth landmark datasets.
-* `signbridge.py`: Standalone desktop utility with integrated Text-to-Speech (TTS).
-* `diagnose.py`: Mathematical verification tool for cross-verifying normalization consistency.
-* `static/`: Frontend assets implementing the Neobrutalist design system.
-* `data/`: Version-controlled landmark datasets and MediaPipe task models.
+python3 trainmodel.py     # writes model.pkl and prints its accuracy
+python3 app.py            # then open http://localhost:8000
+```
 
-## Deployment & Setup
+The desktop version in `signbridge.py` also needs `pip install pyttsx3` for its voice.
 
-1. **Installation**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-2. **Execution**:
-   ```bash
-   python3 app.py
-   ```
-   Access the translation dashboard at `http://localhost:8000`.
+**With a Pico:** flash `pico_oled/pico_oled.ino`, wire the display to GP4 (SDA) and GP5 (SCL), and plug the board in by USB. The app finds the port itself and carries on without it if nothing is connected.
 
-3. **Training**:
-   Capture new data using `collectdata.py` and execute `trainmodel.py` to regenerate the serialized model.
+## The training data
+
+`data/landmarks.csv` holds 41,897 samples. Each row is a label followed by 63 numbers: x, y and z for 21 points. No pictures of people are stored.
+
+![The typical recorded hand for each letter from A to Z](docs/images/alphabet.webp)
+
+Add your own samples with `python3 collectdata.py`, or turn a folder of labelled photos into rows with `python3 image_to_landmarks.py --input <folder> --append`. Train again afterwards.
+
+## Files
+
+```text
+app.py                   web app: camera loop, recognition, live updates
+signbridge.py            desktop version with its own window and voice
+trainmodel.py            trains the random forest
+collectdata.py           records new samples from the webcam
+image_to_landmarks.py    makes samples from labelled photos
+diagnose.py              compares a live hand with the training data
+static/                  dashboard page, styles and script
+pico_oled/               firmware for the Pico display
+data/                    training samples and the hand-tracking model
+data/archive/            earlier sample sets, not used by the scripts
+docs/                    a code walkthrough and the pictures on this page
+```
+
+[docs/Codebase_Encyclopedia.pdf](docs/Codebase_Encyclopedia.pdf) walks through the scripts file by file.
+
+## Limits
+
+- It reads one hand at a time and works on still handshapes. J and Z are signed with a movement, so it only recognises their pose.
+- It covers fingerspelling and five words, not full ASL with its grammar and facial expression.
+- The sentence suggestion is a short list of fixed phrases, not a language model.
